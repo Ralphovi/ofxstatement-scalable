@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+- `MEMO_FORMAT_VERSION` (currently 1): the payee/memo format is documented
+  in the README, logged with the plugin version, and pinned by a golden test,
+  so a change to it is always a deliberate, versioned one.
+
 ### Fixed
 - Statements whose printed opening balance is the balance **after** the first
   day's bookings (older Scalable statements) are no longer rejected: when the
