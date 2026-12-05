@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- Statements whose printed opening balance is the balance **after** the first
+  day's bookings (older Scalable statements) are no longer rejected: when the
+  bookings reconcile only without the first day's, the opening balance is the
+  printed one minus them, with a warning: such a statement cannot check its
+  first day's bookings, only the previous statement's closing balance can.
+  The balance check is unchanged otherwise.
+
 ## [0.2.0] - 2026-11-21
 
 ### Fixed
