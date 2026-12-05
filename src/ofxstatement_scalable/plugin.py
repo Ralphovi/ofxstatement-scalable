@@ -237,7 +237,7 @@ class ScalablePlugin(Plugin):
 # "derive":  the opening balance is derived from the closing balance instead.
 #            Only for consumers that check each closing balance against the
 #            next statement or their own books: a single file cannot tell
-#            Scalable's value-dated opening balance from a lost transaction.
+#            a misprinted opening balance from a lost transaction.
 OPENING_BALANCE_MODES = ("printed", "derive")
 
 
@@ -510,6 +510,36 @@ class ScalableParser(StatementParser[str]):
             )
             expected_end = stmt.start_balance + total
             diff = stmt.end_balance - expected_end
+            # Scalable has printed the balance "on" the first day of the
+            # period in two meanings: before that day's bookings (it then
+            # equals the previous statement's closing balance), and, on older
+            # statements, after them. The second reconciles once the first
+            # day's bookings are left out; the opening balance is then the
+            # printed one minus those bookings.
+            first_day = sum(
+                (
+                    line.amount
+                    for line in stmt.lines
+                    if line.amount is not None and line.date == stmt.start_date
+                ),
+                Decimal(0),
+            )
+            if abs(diff) > Decimal("0.005") and abs(diff + first_day) <= Decimal(
+                "0.005"
+            ):
+                # The statement's own balances then cannot check the first
+                # day's bookings: only the previous closing balance can.
+                logger.warning(
+                    "The balance printed for %s is after that day's bookings "
+                    "(%s); opening balance %s. This statement cannot check the "
+                    "first day's bookings: compare the opening balance with "
+                    "the previous statement's closing balance.",
+                    stmt.start_date.strftime(DATE_FMT) if stmt.start_date else "?",
+                    first_day,
+                    stmt.start_balance - first_day,
+                )
+                stmt.start_balance -= first_day
+                diff = Decimal(0)
             if abs(diff) > Decimal("0.005"):
                 if self.opening_balance != "derive":
                     raise ParseError(
@@ -517,10 +547,10 @@ class ScalableParser(StatementParser[str]):
                         f"{self.filename}: start {stmt.start_balance} + "
                         f"{len(stmt.lines)} transaction(s) {total} = "
                         f"{expected_end}, but the end balance is "
-                        f"{stmt.end_balance} (diff={diff}). Scalable's printed "
-                        "opening balance is value-dated and often disagrees; "
-                        "set opening_balance = derive if your books check each "
-                        "closing balance.",
+                        f"{stmt.end_balance} (diff={diff}), also when the "
+                        "printed opening balance is read as after the first "
+                        "day's bookings. Set opening_balance = derive if your "
+                        "books check each closing balance.",
                     )
                 if not stmt.lines:
                     # Nothing parsed although the balance moved: the table was
@@ -531,11 +561,9 @@ class ScalableParser(StatementParser[str]):
                         "transactions were parsed — the transaction table was "
                         "not recognised.",
                     )
-                # Scalable prints the opening balance as of the first *value*
-                # date, so bookings valued before the period (or after it, on
-                # the previous statement) make it disagree with the listed
-                # transactions.  The caller opted in to trusting the closing
-                # balance, which it verifies against its own books.
+                # Neither reading of the printed opening balance reconciles.
+                # The caller opted in to trusting the closing balance, which
+                # it verifies against its own books.
                 derived_start = stmt.end_balance - total
                 logger.warning(
                     "Balance check failed: start=%s + sum(%d txns)=%s = %s, "
