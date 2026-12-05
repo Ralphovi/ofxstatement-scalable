@@ -752,6 +752,56 @@ def test_missing_period_is_rejected():
         _make_parser(text)
 
 
+# A synthetic statement with bookings on the first day of the period; the
+# printed balance on that day is 100.00 before them, 70.00 after them.
+FIRST_DAY_TEXT = """\
+Scalable Capital Bank GmbH
+Cash Account Statement
+Period 01.03.2026 - 31.03.2026
+Clearing account DE00999999999999999999 (TESTDEFFXXX)
+Balance on 01.03.2026 {opening} EUR
+Balance on 31.03.2026 90.00 EUR
+Booking Value date Description Amount
+01.03.2026 03.03.2026 Buy of a financial instrument -25.00 EUR
+01.03.2026 01.03.2026 Card transaction -5.00 EUR
+14.03.2026 14.03.2026 Credit transfer +20.00 EUR
+"""
+
+
+class TestOpeningBalanceReading:
+    def test_printed_before_the_first_days_bookings(self):
+        stmt = _make_parser(
+            FIRST_DAY_TEXT.format(opening="100.00"), opening_balance="printed"
+        ).statement
+        assert stmt.start_balance == Decimal("100.00")
+        assert stmt.end_balance == Decimal("90.00")
+
+    def test_printed_after_the_first_days_bookings(self, caplog):
+        with caplog.at_level("WARNING", logger="ofxstatement_scalable.plugin"):
+            stmt = _make_parser(
+                FIRST_DAY_TEXT.format(opening="70.00"), opening_balance="printed"
+            ).statement
+        assert stmt.start_balance == Decimal("100.00")
+        assert stmt.end_balance == Decimal("90.00")
+        assert any("after that day's bookings" in r.message for r in caplog.records)
+        stmt.assert_valid()
+
+    def test_neither_reading_reconciles(self):
+        with pytest.raises(ParseError, match="after the first day's bookings"):
+            _make_parser(
+                FIRST_DAY_TEXT.format(opening="80.00"), opening_balance="printed"
+            )
+
+    def test_a_missed_first_day_row_is_not_explained_away(self):
+        # A first-day row the parser lost (here the card transaction) is not
+        # covered by either reading: it is rejected, not reconciled away.
+        text = FIRST_DAY_TEXT.format(opening="100.00").replace(
+            "01.03.2026 01.03.2026 Card transaction -5.00 EUR\n", ""
+        )
+        with pytest.raises(ParseError):
+            _make_parser(text, opening_balance="printed")
+
+
 # ── Memo format is pinned (#17) ────────────────────────────────────────────────
 #
 # A change to how payee or memo are built changes what a consumer sees for an

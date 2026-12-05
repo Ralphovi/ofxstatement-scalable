@@ -157,12 +157,25 @@ done
 
 ### Opening balance
 
-Scalable prints the opening balance as of the first *value* date. Bookings
-valued in the previous month (e.g. interest credited on the 1st, valued on the
-31st) make it disagree with the listed transactions; on the real statements
-checked so far about half do not reconcile. By default such a statement is
-rejected, because a single file cannot tell that apart from a transaction the
-parser missed.
+Scalable prints a balance "on" the first day of the period in one of two
+meanings:
+
+- **before** that day's bookings: it equals the previous statement's closing
+  balance (current statements);
+- **after** that day's bookings (older statements): the bookings of the
+  first day are already in it.
+
+The plugin accepts either: if the listed bookings reconcile only when the
+first day's bookings are left out, the opening balance is the printed one
+minus those bookings, and a warning is logged. Either way it equals the
+previous statement's closing balance. Under the second reading the
+statement's own balances cannot check the first day's bookings: a booking of
+that day lost in extraction would go unnoticed in this file and shows only as
+an opening balance that differs from the previous statement's closing
+balance, so compare the two (Beancount `balance` assertions, GnuCash
+reconciliation). A statement that reconciles under neither
+reading is rejected, because a single file cannot tell that apart from a
+transaction the parser missed.
 
 If your books check every closing balance (GnuCash reconciliation, Beancount
 `balance` assertions), let the plugin derive the opening balance from the
