@@ -91,6 +91,32 @@ can be redacted).  This helps promote best-effort entries to tested and
 improve the type map for everyone.
 
 
+## Payee, memo and transaction IDs (memo format 1)
+
+The payee and memo are part of this plugin's output contract: the synthesised
+transaction ID is derived from the memo, and a consumer that recognises a
+re-converted line by its date, amount and memo relies on both staying the
+same. The format is versioned as `MEMO_FORMAT_VERSION` (currently **1**,
+logged with the plugin version on every conversion); any change to it bumps
+the version and is noted in the CHANGELOG.
+
+A transaction is its row (`booking date  value date  description  amount EUR`)
+plus the lines below it up to the next row or the end of the transaction
+table (a line beginning `Distribution of your deposits`, `Verteilung Ihrer
+Einlagen`, `No account movements`, `Keine Kontobewegungen`, `If you use Credit` or
+`Wenn Sie Kredit nutzen`); page headers and footers are skipped, every other line
+is stripped and empty ones dropped, in PDF order:
+
+- `NAME` (payee): the row's description, stripped.
+- `MEMO`: the description, followed by ` | ` and the continuation lines
+  joined with ` | ` when there are any.
+- `FITID`: the first 16 hex digits of the SHA-256 of the UTF-8 string
+  `<booking date>|<amount>|<n>|<memo>`, where the booking date is the midnight
+  datetime in ISO form (`2026-01-02T00:00:00`), the amount the parsed
+  decimal with a decimal point, two fractional digits, no grouping and no
+  leading `+` (`-150.00`, `2000.00`) and `n` the row's position among the statement's transaction
+  rows, counting from 1.
+
 ## Installation
 
 ### Dependencies
