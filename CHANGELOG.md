@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-05
+
+### Changed
+- The test fixtures use a synthetic IBAN. The code is unchanged from 0.3.0,
+  whose release was withdrawn.
+
 ## [0.3.0] - 2026-12-05
 
 ### Added
