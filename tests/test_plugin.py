@@ -750,3 +750,69 @@ def test_missing_period_is_rejected():
     text = BALANCED_TEXT.replace("Period 01.12.2025 - 31.12.2025\n", "")
     with pytest.raises(ParseError, match="period"):
         _make_parser(text)
+
+
+# ── Memo format is pinned (#17) ────────────────────────────────────────────────
+#
+# A change to how payee or memo are built changes what a consumer sees for an
+# already-imported line (and, through the memo, every FITID). If one of these
+# tests fails, the change is deliberate only with MEMO_FORMAT_VERSION bumped,
+# the README section updated and the expected values below replaced.
+
+
+def test_memo_format_version():
+    from ofxstatement_scalable import MEMO_FORMAT_VERSION
+
+    assert MEMO_FORMAT_VERSION == 1
+
+
+def test_memo_format_is_pinned():
+    lines = _make_parser(MULTIPAGE_TEXT).statement.lines
+    assert [(sl.payee, sl.memo, sl.id) for sl in lines[:2]] == [
+        ("Credit transfer", "Credit transfer", "8c6f3fae746c5f82"),
+        (
+            "Buy of a financial instrument",
+            (
+                "Buy of a financial instrument"
+                " | 6.13 pcs. Xtrackers S&P 500 Swap II (Acc) (IE000HY30YW6)"
+            ),
+            "2792e41d9ba4dcb5",
+        ),
+    ]
+
+
+def test_version_log_names_the_memo_format(caplog):
+    import logging
+
+    with caplog.at_level(logging.INFO, logger="ofxstatement_scalable.plugin"):
+        _make_parser(SAMPLE_TEXT)
+    assert "(memo format 1)" in caplog.records[0].getMessage()
+
+
+def test_memo_format_with_several_continuation_lines_is_pinned():
+    # Continuation lines are stripped, empty ones dropped, joined in order;
+    # the last row's memo ends at the page footer (a structural line).
+    text = SAMPLE_TEXT.replace(
+        "29.12.2025 30.12.2025 Direct debit +602.96 EUR\n",
+        "29.12.2025 30.12.2025 Direct debit +602.96 EUR\n"
+        "  Example Payer GmbH  \nMandate M-0001\n\nInvoice 2025-12\n",
+    )
+    sl = _make_parser(text).statement.lines[-1]
+    assert (sl.payee, sl.memo, sl.id) == (
+        "Direct debit",
+        "Direct debit | Example Payer GmbH | Mandate M-0001 | Invoice 2025-12",
+        "7e4502c41a75f250",
+    )
+
+
+def test_final_memo_ends_at_the_table_end():
+    # The text after the table ("Distribution of your deposits" /
+    # "Verteilung Ihrer Einlagen") is not part of the last row's memo.
+    finals = [
+        _make_parser(text).statement.lines[-1]
+        for text in (MULTIPAGE_TEXT, GERMAN_MULTIPAGE_TEXT)
+    ]
+    assert [(sl.payee, sl.memo, sl.id) for sl in finals] == [
+        ("Direct debit", "Direct debit", "fe828a6e13bc8f97"),
+        ("Lastschrift", "Lastschrift", "40fcae28d3f39eb0"),
+    ]
